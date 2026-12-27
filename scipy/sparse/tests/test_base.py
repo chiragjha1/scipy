@@ -4369,6 +4369,29 @@ class _TestMinMax:
             with pytest.raises(ValueError, match="Cannot apply"):
                 mat.argmax(axis=None, explicit=True)
 
+    def test_argmax_argmin_nan(self):
+        # Regression test for gh-27423: NaN must take precedence over implicit zeros.
+        from scipy.sparse import _data
+        D1 = np.array([[0.0, np.nan], [-3.0, 0.0]])
+        D2 = np.array([
+            [0.0, np.nan, 0.0],
+            [np.nan, 5.0, np.nan],
+            [0.0, 0.0, -2.0],
+        ])
+        D3 = np.array([[0.0 + 0.0j, np.nan + 0.0j], [-3.0 + 0.0j, 0.0 + 0.0j]])
+        D4 = np.array([[0.0 + 0.0j, complex(0.0, np.nan)], [-3.0 + 0.0j, 0.0 + 0.0j]])
+
+        for D in [D1, D2, D3, D4]:
+            D = self.asdense(D)
+            mat = self.spcreator(D)
+            if not isinstance(mat, _data._minmax_mixin):
+                continue
+
+            axes = [None, 0, 1, -1, -2] if self.is_array_test else [None, 0, 1]
+            for axis in axes:
+                assert_equal(mat.argmin(axis=axis), np.argmin(D, axis=axis))
+                assert_equal(mat.argmax(axis=axis), np.argmax(D, axis=axis))
+
 
 class _TestGetNnzAxis:
     def test_getnnz_axis(self):

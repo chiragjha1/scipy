@@ -938,6 +938,39 @@ def test_argmax_argmin(shape, axis):
     assert_equal(res, exp)
 
 
+@pytest.mark.parametrize(
+    ('shape', 'axis'),
+    [
+        ((4,), None), ((4,), 0),
+        ((2, 2), None), ((2, 2), 0), ((2, 2), 1),
+        ((2, 3, 4), None), ((2, 3, 4), 0), ((2, 3, 4), 1), ((2, 3, 4), -1),
+    ],
+)
+def test_argmax_argmin_nan(shape, axis):
+    # Regression test for gh-27423: NaN must take precedence over implicit zeros.
+    dense = np.zeros(shape, dtype=float)
+    dense.flat[1] = np.nan
+    if dense.size > 2:
+        dense.flat[-2] = -3.0
+        dense.flat[-1] = np.nan
+    a = coo_array(dense)
+
+    assert_equal(a.argmin(axis=axis), np.argmin(dense, axis=axis))
+    assert_equal(a.argmax(axis=axis), np.argmax(dense, axis=axis))
+
+
+def test_argmax_argmin_nan_from_duplicates():
+    # Duplicate +inf and -inf sum to NaN during sum_duplicates().
+    a = coo_array(([np.inf, -np.inf, -3.0], ([0, 0, 1], [1, 1, 0])), shape=(2, 2))
+    dense = np.array([[0.0, np.nan], [-3.0, 0.0]])
+    with pytest.warns(RuntimeWarning, match="invalid value encountered in reduceat"):
+        assert_equal(a.argmin(axis=None), np.argmin(dense, axis=None))
+    # Subsequent calls operate on the deduplicated array and emit no warning.
+    for axis in [None, 0, 1]:
+        assert_equal(a.argmin(axis=axis), np.argmin(dense, axis=axis))
+        assert_equal(a.argmax(axis=axis), np.argmax(dense, axis=axis))
+
+
 max_min_shapes_axis = [
     ((3,), None), ((3,), 0),
     ((4,6), 1), ((7,3), 0), ((3,5), None),
